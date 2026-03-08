@@ -7,16 +7,23 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     startScrape(msg);
     return true;
   }
+  // Only accept these messages from the tab we opened for scraping
   if (msg.type === 'orders_page_result') {
+    if (!scrapeState || sender.tab?.id !== scrapeState.scrapeTabId) return;
     handleOrdersPageResult(msg);
     return true;
   }
   if (msg.type === 'invoice_result') {
+    if (!scrapeState || sender.tab?.id !== scrapeState.scrapeTabId) return;
     handleInvoiceResult(msg);
     return true;
   }
 });
 async function startScrape({ year, storeTypes, incremental }) {
+  if (scrapeState) {
+    sendError('A scrape is already in progress. Please wait for it to finish.');
+    return;
+  }
   scrapeState = {
     year,
     storeTypes,
@@ -29,7 +36,7 @@ async function startScrape({ year, storeTypes, incremental }) {
   };
   sendProgress(`Scanning order history for ${year}…`, 0);
   // Open a background tab on the orders page for year
-  const filterParam = year === String(new Date().getFullYear()) ? 'months-3' : `year-${year}`;
+  const filterParam = `year-${year}`;
   const tab = await chrome.tabs.create({
     url: `${ORDERS_URL_BASE}?orderFilter=${filterParam}&startIndex=0`,
     active: false
@@ -40,23 +47,30 @@ async function startScrape({ year, storeTypes, incremental }) {
 async function handleOrdersPageResult({ orders, nextStartIndex, totalOrderCount, pageStartIndex }) {
   const state = scrapeState;
   if (!state) return;
-  // Accumulate grocery orders from this page
-  for (const order of orders) {
-    if (state.storeTypes.includes(order.store)) {
-      state.allGroceryOrders.push(order);
+  try {
+    // Accumulate grocery orders from this page
+    for (const order of orders) {
+      if (state.storeTypes.includes(order.store)) {
+        state.allGroceryOrders.push(order);
+      }
     }
-  }
-  const pct = totalOrderCount > 0 ? Math.min(30, (pageStartIndex / totalOrderCount) * 30) : 15;
-  sendProgress(`Scanning orders page (found ${state.allGroceryOrders.length} grocery orders so far)…`, pct);
-  if (nextStartIndex !== null) {
-    // Load next page of orders
-    const filterParam = state.year === String(new Date().getFullYear()) ? 'months-3' : `year-${state.year}`;
-    await chrome.tabs.update(state.scrapeTabId, {
-      url: `${ORDERS_URL_BASE}?orderFilter=${filterParam}&startIndex=${nextStartIndex}`
-    });
-  } else {
-    // Done scanning all pages - now fetch invoices
-    await beginInvoiceScraping();
+    const pct = totalOrderCount > 0 ? Math.min(30, (pageStartIndex / totalOrderCount) * 30) : 15;
+    sendProgress(`Scanning orders page (found ${state.allGroceryOrders.length} grocery orders so far)…`, pct);
+    if (nextStartIndex !== null) {
+      // Load next page of orders
+      const filterParam = `year-${state.year}`;
+      await chrome.tabs.update(state.scrapeTabId, {
+        url: `${ORDERS_URL_BASE}?orderFilter=${filterParam}&startIndex=${nextStartIndex}`
+      });
+    } else {
+      // Done scanning all pages - now fetch invoices
+      await beginInvoiceScraping();
+    }
+  } catch (err) {
+    console.error('Error in handleOrdersPageResult:', err);
+    sendError(`Scrape failed: ${err.message}`);
+    await chrome.tabs.remove(state.scrapeTabId).catch(() => {});
+    scrapeState = null;
   }
 }
 async function beginInvoiceScraping() {
@@ -102,38 +116,45 @@ async function loadNextInvoice() {
 async function handleInvoiceResult({ orderID, items, error }) {
   const state = scrapeState;
   if (!state) return;
-  // Find matching order metadata
-  const orderMeta = state.allGroceryOrders.find(o => o.orderID === orderID);
-  if (!orderMeta) {
+  try {
+    // Find matching order metadata
+    const orderMeta = state.allGroceryOrders.find(o => o.orderID === orderID);
+    if (!orderMeta) {
+      state.pendingOrderIDs.shift();
+      await loadNextInvoice();
+      return;
+    }
+    if (error) {
+      console.warn(`Error scraping ${orderID}:`, error);
+    } else {
+      // Build rows to store
+      const newRows = items.map(item => ({
+        order_date: orderMeta.orderDate,
+        order_id: orderID,
+        store: orderMeta.store,
+        item_name: item.name,
+        quantity: item.quantity,
+        unit_price: item.unitPrice,
+        total_price: item.totalPrice
+      }));
+      // Append to storage
+      const stored = await chrome.storage.local.get(['grocery_rows', 'scraped_orders']);
+      const existingRows = stored.grocery_rows || [];
+      const scrapedOrders = stored.scraped_orders || {};
+      await chrome.storage.local.set({
+        grocery_rows: [...existingRows, ...newRows],
+        scraped_orders: { ...scrapedOrders, [orderID]: true }
+      });
+    }
+    state.processedCount++;
     state.pendingOrderIDs.shift();
     await loadNextInvoice();
-    return;
+  } catch (err) {
+    console.error('Error in handleInvoiceResult:', err);
+    sendError(`Scrape failed on order ${orderID}: ${err.message}`);
+    await chrome.tabs.remove(state.scrapeTabId).catch(() => {});
+    scrapeState = null;
   }
-  if (error) {
-    console.warn(`Error scraping ${orderID}:`, error);
-  } else {
-    // Build rows to store
-    const newRows = items.map(item => ({
-      order_date: orderMeta.orderDate,
-      order_id: orderID,
-      store: orderMeta.store,
-      item_name: item.name,
-      quantity: item.quantity,
-      unit_price: item.unitPrice,
-      total_price: item.totalPrice
-    }));
-    // Append to storage
-    const stored = await chrome.storage.local.get(['grocery_rows', 'scraped_orders']);
-    const existingRows = stored.grocery_rows || [];
-    const scrapedOrders = stored.scraped_orders || {};
-    await chrome.storage.local.set({
-      grocery_rows: [...existingRows, ...newRows],
-      scraped_orders: { ...scrapedOrders, [orderID]: true }
-    });
-  }
-  state.processedCount++;
-  state.pendingOrderIDs.shift();
-  await loadNextInvoice();
 }
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 function sendProgress(text, pct) {
