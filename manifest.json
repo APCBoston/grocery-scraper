@@ -1,0 +1,38 @@
+{
+  "manifest_version": 3,
+  "name": "Amazon Grocery Receipt Extractor",
+  "version": "1.0.0",
+  "description": "Extracts itemized grocery receipts from Amazon order history (WFM, Amazon Fresh)",
+  "permissions": [
+    "storage",
+    "downloads",
+    "scripting",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://www.amazon.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Grocery Receipt Extractor"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://www.amazon.com/your-orders/orders*", "https://www.amazon.com/gp/css/order-history*"],
+      "js": ["content_orders.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.amazon.com/uff/your-account/order-details/printable*"],
+      "js": ["content_invoice.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": {
+    "48": "icon.png",
+    "128": "icon.png"
+  }
+}
