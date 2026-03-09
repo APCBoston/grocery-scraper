@@ -86,7 +86,7 @@ document.getElementById('btn-export-csv').addEventListener('click', async () => 
       csvEscape(row.total_price)
     ].join(','));
   }
-  const csvContent = csvRows.join('\\n');
+  const csvContent = csvRows.join('\n');
   const blob = new Blob([csvContent], { type: 'text/csv' });
   const url = URL.createObjectURL(blob);
   const ts = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
@@ -102,7 +102,7 @@ document.getElementById('btn-clear').addEventListener('click', async () => {
 function csvEscape(val) {
   if (val === null || val === undefined) return '';
   const s = String(val);
-  if (s.includes(',') || s.includes('"') || s.includes('\\n')) {
+  if (s.includes(',') || s.includes('"') || s.includes('\n')) {
     return '"' + s.replace(/"/g, '""') + '"';
   }
   return s;
