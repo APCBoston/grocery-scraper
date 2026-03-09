@@ -38,7 +38,7 @@ async function startScrape({ year, storeTypes, incremental }) {
   // Open a background tab on the orders page for year
   const filterParam = `year-${year}`;
   const tab = await chrome.tabs.create({
-    url: `${ORDERS_URL_BASE}?orderFilter=${filterParam}&startIndex=0`,
+    url: `${ORDERS_URL_BASE}?timeFilter=${filterParam}&startIndex=0`,
     active: false
   });
   scrapeState.scrapeTabId = tab.id;
@@ -60,7 +60,7 @@ async function handleOrdersPageResult({ orders, nextStartIndex, totalOrderCount,
       // Load next page of orders
       const filterParam = `year-${state.year}`;
       await chrome.tabs.update(state.scrapeTabId, {
-        url: `${ORDERS_URL_BASE}?orderFilter=${filterParam}&startIndex=${nextStartIndex}`
+        url: `${ORDERS_URL_BASE}?timeFilter=${filterParam}&startIndex=${nextStartIndex}`
       });
     } else {
       // Done scanning all pages - now fetch invoices
