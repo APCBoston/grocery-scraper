@@ -24,14 +24,19 @@
   waitForOrders((cards) => {
     const orders = [];
     cards.forEach((card) => {
-      // Extract order ID
-      const orderIDMatch = card.innerHTML.match(/orderID=([\\d-]+)/);
-      const orderID = orderIDMatch?.[1];
+      // Extract order ID - prefer the dedicated display element (present on all order
+      // types including cancelled orders); fall back to scanning href attributes.
+      const orderIdEl = card.querySelector('.yohtmlc-order-id [dir="ltr"]');
+      let orderID = orderIdEl?.textContent?.trim();
+      if (!orderID) {
+        const orderIDMatch = card.innerHTML.match(/orderID=([A-Z0-9-]+)/i);
+        orderID = orderIDMatch?.[1];
+      }
       if (!orderID) return;
       // Extract order date
       const infoText = card.querySelector('.a-fixed-right-grid-col.a-col-left')?.innerText || '';
       const dateMatch = infoText.match(
-        /(?:January|February|March|April|May|June|July|August|September|October|November|December)\\s+\\d+,\\s+\\d{4}/
+        /(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d+,\s+\d{4}/
       );
       const orderDate = dateMatch?.[0] || '';
       // Detect store type
@@ -74,12 +79,12 @@
     const urlParams = new URLSearchParams(window.location.search);
     pageStartIndex = parseInt(urlParams.get('startIndex') || '0', 10);
     // Total order count from page text
-    const totalMatch = document.body.innerText.match(/(\\d+)\\s+orders\\s+placed\\s+in/);
+    const totalMatch = document.body.innerText.match(/(\d+)\s+orders\s+placed\s+in/);
     if (totalMatch) totalOrderCount = parseInt(totalMatch[1], 10);
     // Find "Next→" link
     const nextLink = document.querySelector('.a-pagination .a-last:not(.a-disabled) a');
     if (nextLink) {
-      const m = (nextLink.getAttribute('href') || '').match(/startIndex=(\\d+)/);
+      const m = (nextLink.getAttribute('href') || '').match(/startIndex=(\d+)/);
       if (m) nextStartIndex = parseInt(m[1], 10);
     }
     chrome.runtime.sendMessage({

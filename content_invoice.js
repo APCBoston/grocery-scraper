@@ -6,7 +6,7 @@
   function waitForItems(callback, attempts = 0) {
     const rows = document.querySelectorAll('.a-row');
     const itemRows = [...rows].filter(r =>
-      /^.+\\t\\d+\\t[^\\t]*\\t\\$/.test(r.innerText.trim())
+      /^.+\t\d+\t[^\t]*\t\$/.test(r.innerText.trim())
     );
     if (itemRows.length > 0) {
       callback(itemRows);
@@ -31,7 +31,7 @@
       const text = row.innerText.trim();
       if (seen.has(text)) continue;
       seen.add(text);
-      const match = text.match(/^(.+?)\\t(\\d+)\\t([^\\t]*)\\t(\\$[\\d,.]+)$/);
+      const match = text.match(/^(.+?)\t(\d+)\t([^\t]*)\t(\$[\d,.]+)$/);
       if (!match) continue;
       const name = match[1].trim();
       const quantity = parseInt(match[2], 10);
@@ -39,7 +39,7 @@
       const totalPrice = match[4].trim();    // e.g. "$14.29"
       // Parse unit price
       let unitPrice = '';
-      const weightPriceMatch = weightField.match(/\\(\\$?([\\d.]+)\\/lb\\)/);
+      const weightPriceMatch = weightField.match(/\(\$?([\d.]+)\/lb\)/);
       const totalNum = parseFloat(totalPrice.replace(/[$,]/g, ''));
       if (weightPriceMatch) {
         // Per-lb item: unit price is $/lb
